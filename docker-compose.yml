@@ -1,0 +1,104 @@
+# CIABOC Single Sign-On. Settings come from .env in this folder; deploy/install.sh creates it on a server.
+#
+#   docker compose up -d --build --wait     build and start (or update)
+#   docker compose logs -f sso              watch the log
+#   docker compose down                     stop; the data stays in the "pgdata" volume
+name: ciaboc-sso-v1
+
+services:
+  # ---- PostgreSQL. Reachable from this computer only (backups, admin tools), never from the network.
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ciaboc_sso
+      POSTGRES_USER: ciaboc_sso
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${DB_HOST_PORT:-5434}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # ---- The SSO: pages, API and OpenID Connect. Sessions are kept in memory, so run only one of it.
+  sso:
+    image: ciaboc-sso-v1:latest
+    build: .
+    restart: unless-stopped
+    # Plenty for a few hundred people; without a limit Java would plan with the memory of the whole server.
+    mem_limit: 768m
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      SSO_URL: ${SSO_URL:?Set SSO_URL in .env}
+      SSO_SECRET_KEY: ${SSO_SECRET_KEY:?Set SSO_SECRET_KEY in .env}
+      SSO_FORWARD_HEADERS: ${SSO_FORWARD_HEADERS:-none}
+      SSO_IDLE_TIMEOUT: ${SSO_IDLE_TIMEOUT:-30m}
+      SSO_MAX_SESSION: ${SSO_MAX_SESSION:-10h}
+      SSO_ADMIN_USERNAME: ${SSO_ADMIN_USERNAME:-}
+      SSO_ADMIN_PASSWORD: ${SSO_ADMIN_PASSWORD:-}
+      SSO_ADMIN_FULL_NAME: ${SSO_ADMIN_FULL_NAME:-SSO Administrator}
+      SSO_ADMIN_RESET: ${SSO_ADMIN_RESET:-false}
+      RECEPTION_URL: ${RECEPTION_URL:-}
+      RECEPTION_BACKEND_URL: ${RECEPTION_BACKEND_URL:-}
+      RECEPTION_CLIENT_SECRET: ${RECEPTION_CLIENT_SECRET:-}
+      APP_TIME_ZONE: ${APP_TIME_ZONE:-Asia/Colombo}
+      USE_SYSTEM_CA_CERTS: "1"
+    ports:
+      # Without HTTPS, so for this computer only. Other computers use the "web" service below.
+      - "127.0.0.1:${SSO_HTTP_PORT:-9000}:9000"
+    networks:
+      default:
+      apps:
+        aliases: [ciaboc-sso]
+    extra_hosts:
+      # Lets the SSO call an application that runs directly on this computer instead of in Docker.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./certificates:/certificates:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9000/actuator/health | grep -q UP"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
+  # ---- nginx: HTTPS for the network. Started when COMPOSE_PROFILES=https is set in .env.
+  web:
+    profiles: [https]
+    image: ciaboc-sso-v1-web:latest
+    build: deploy/web
+    restart: unless-stopped
+    depends_on:
+      sso:
+        condition: service_healthy
+    environment:
+      SITE_HOSTS: ${SITE_HOSTS:-}
+      SSO_HTTPS_PORT: ${SSO_HTTPS_PORT:-9443}
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${SSO_HTTPS_PORT:-9443}:443"
+    volumes:
+      # Kept here so that computers which trust the certificate keep trusting it after an update.
+      - certs:/etc/nginx/certs
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --no-check-certificate https://127.0.0.1/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+networks:
+  # Applications on the same server join this network to talk to the SSO directly, as http://ciaboc-sso:9000.
+  apps:
+    name: ciaboc-apps
+
+volumes:
+  pgdata:
+  certs:

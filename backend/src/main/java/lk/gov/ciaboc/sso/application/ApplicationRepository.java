@@ -1,0 +1,10 @@
+package lk.gov.ciaboc.sso.application;
+
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface ApplicationRepository extends JpaRepository<ConnectedApplication, UUID> {
+
+    Optional<ConnectedApplication> findByClientId(String clientId);
+}

@@ -1,0 +1,22 @@
+# Secrets
+.env
+
+# Certificates of other servers (see certificates/README.md)
+certificates/*
+!certificates/README.md
+
+# Backups and build output
+backups/
+backend/target/
+frontend/node_modules/
+frontend/dist/
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Written by an extension of VS Code
+.github/modernize/

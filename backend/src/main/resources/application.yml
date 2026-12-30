@@ -1,0 +1,82 @@
+# CIABOC SSO - backend configuration.
+# Everything secret or specific to one server comes from environment variables. For development they
+# may also be placed in backend/.env (see .env.example in the project folder); never commit that file.
+
+spring:
+  application:
+    name: ciaboc-sso
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5434}/${DB_NAME:ciaboc_sso}
+    username: ${DB_USER:ciaboc_sso}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # Flyway owns the schema; Hibernate only checks it
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  web:
+    error:
+      include-message: never
+      include-stacktrace: never
+
+server:
+  port: ${SSO_PORT:9000}
+  # Behind nginx: take the visitor's address, host and https from the X-Forwarded-* headers.
+  forward-headers-strategy: ${SSO_FORWARD_HEADERS:none}
+  tomcat:
+    use-relative-redirects: true
+  servlet:
+    session:
+      timeout: ${SSO_IDLE_TIMEOUT:30m}
+      tracking-modes: cookie
+      cookie:
+        # Cookies are shared between all ports of one host, so this name must differ from every application's.
+        name: CIABOC_SSO_SESSION
+        http-only: true
+        same-site: lax            # "secure" is switched on in code when SSO_URL is https
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+sso:
+  # The address people type in the browser. It is also the issuer written into every token.
+  url: ${SSO_URL:http://localhost:9000}
+  # Encrypts the token-signing key in the database. Keep it safe and never change it.
+  secret-key: ${SSO_SECRET_KEY:}
+  time-zone: ${APP_TIME_ZONE:Asia/Colombo}
+  max-session: ${SSO_MAX_SESSION:10h}
+  sign-in:
+    max-attempts: 5
+    lock-duration: 15m
+    max-failures-per-address: 50  # within lock-duration, from one IP address
+  admin:
+    # The first administrator. Used only while there are no accounts at all.
+    username: ${SSO_ADMIN_USERNAME:}
+    password: ${SSO_ADMIN_PASSWORD:}
+    full-name: ${SSO_ADMIN_FULL_NAME:SSO Administrator}
+    # true for one start = give this account the password above again (locked out of the SSO)
+    reset: ${SSO_ADMIN_RESET:false}
+  reception:
+    # The reception application is connected on the first start. After that, change it in the admin pages.
+    url: ${RECEPTION_URL:}
+    backend-url: ${RECEPTION_BACKEND_URL:}
+    client-secret: ${RECEPTION_CLIENT_SECRET:}
+
+logging:
+  level:
+    root: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [%thread] %logger{36} - %msg%n"
