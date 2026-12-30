@@ -21,8 +21,8 @@ can be added on a page, see [Connect an application](docs/connect-an-application
 
 ## Try it on a Windows PC
 
-You need Docker Desktop, JDK 21, Maven and Node 24, and the version of the reception with the SSO (branch
-`feature/sso-integration`) in `Documents\CIABOC\RM-VM_sso`.
+You need Docker Desktop, JDK 21, Maven and Node 24, and the reception (`main` of RM-VM) in
+`Documents\CIABOC\RM-VM_sso`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File start-local.ps1
@@ -76,8 +76,9 @@ docker compose up -d --build
 Its data stays. The first start adds what the SSO needs to its database.
 
 If GitHub installs the reception on this server (workflow `cd.yml`), its settings are in `~/RM-VM_New/.env` of the account
-that runs the workflow, and merging the branch into `main` installs the new version. Finish steps 1 to 4 and add the two
-lines **before** that merge.
+that runs the workflow. `main` already contains the version with the SSO, and until the two lines are there every
+installation by GitHub stops with "Set SSO_URL in .env". Finish steps 1 to 4, add the two lines, then start the workflow
+*Deploy* on GitHub (*Actions > Deploy > Run workflow*).
 
 **6. Trust the certificate.** Browsers warn until the certificate is installed on each computer, once: download it from
 `https://SERVER:9443/certificate.crt`, open it, and choose *Install Certificate > Local Machine > Trusted Root

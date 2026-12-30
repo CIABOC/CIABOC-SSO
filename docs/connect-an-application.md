@@ -133,7 +133,7 @@ cookie names, and an application that you do not fully trust needs a host name o
 
 ## 6. Examples
 
-**Spring Boot**: the reception application (branch `feature/sso-integration`) is a complete example, in
+**Spring Boot**: the reception application (RM-VM) is a complete example, in
 `backend/src/main/java/lk/gov/ciaboc/vms`:
 
 | File | Shows |
